@@ -58,8 +58,7 @@ async function main()
     shaderCode.includes("texture_cube<f32>")
 );
 
-    // Load Cube Map
-    // Code from slides
+    // Load Cube Map - Code from slides
     var cubemap = [
         'cubemap/brightday2_posx.png',
         'cubemap/brightday2_negx.png',
