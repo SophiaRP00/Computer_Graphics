@@ -9,6 +9,11 @@
  * Otherwise, new quaternion is initialized by identity quaternion.
  * @param opt_src source matrix(option)
  */
+
+function vec3(x, y, z) {
+    return [x, y, z];
+}
+
 var Quaternion = function (opt_src) {
   var v = new Float32Array(4);
   if (opt_src && typeof opt_src === 'object') {
