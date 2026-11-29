@@ -1,9 +1,6 @@
 "use strict";
 
 import { generateMipmap, numMipLevels } from "./genmipmap.js";
-function vec3(x, y, z) {
-    return [x, y, z];
-}
 
 window.onload = function() {
     main();
