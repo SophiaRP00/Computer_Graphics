@@ -74,57 +74,81 @@ async function main()
 
     // MOUSE EVENT LISTENERS
     // Camera Variables
-    let camera = {
-        radius: 3.0,
-        theta: 0.0,
-        phi: Math.PI / 2,
-        target: [0, 0, 0]
+    const camera = {
+    radius: 3.0,
+    target: [0, 0, 0]
     };
 
+    let cameraRotation = new Quaternion();
     let isDragging = false;
-    let lastMouseX = 0;
-    let lastMouseY = 0;
+    let previousTrackball = null;
 
     canvas.style.touchAction = "none";
 
-    // Mouse pressed
+function getTrackballVector(event) {
+    const rect = canvas.getBoundingClientRect();
+    const size = Math.min(rect.width, rect.height);
+
+    let x = (2 * (event.clientX - rect.left) - rect.width) / size;
+    let y = (rect.height - 2 * (event.clientY - rect.top)) / size;
+
+    x = Math.max(-1, Math.min(1, x));
+    y = Math.max(-1, Math.min(1, y));
+
+    const d = Math.sqrt(x * x + y * y);
+
+    let z;
+    if (d < Math.SQRT1_2) {
+        z = Math.sqrt(1 - d * d);
+    } else {
+        z = 0.5 / d;
+    }
+
+    return normalise([x, y, z]);
+}
+    
     canvas.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) return;
     
         isDragging = true;
-    
-        lastMouseX = event.clientX;
-        lastMouseY = event.clientY;
-    
+        previousTrackball = getTrackballVector(event);
         canvas.setPointerCapture(event.pointerId);
     });
     
-    // Mouse released
     canvas.addEventListener("pointerup", () => {
         isDragging = false;
+        previousTrackball = null;
     });
     
     canvas.addEventListener("pointercancel", () => {
         isDragging = false;
+        previousTrackball = null;
     });
     
-    // Mouse movement
+    canvas.addEventListener("lostpointercapture", () => {
+        isDragging = false;
+        previousTrackball = null;
+    });
+    
     canvas.addEventListener("pointermove", (event) => {
+        if (!isDragging || !previousTrackball) return;
     
-        if (!isDragging) return;
+        const currentTrackball = getTrackballVector(event);
     
-        const dx = event.clientX - lastMouseX;
-        const dy = event.clientY - lastMouseY;
-    
-        camera.theta -= dx * 0.01;
-        camera.phi += dy * 0.01;
-        camera.phi = Math.max(
-            0.01,
-            Math.min(Math.PI - 0.01, camera.phi)
+        const deltaRotation = new Quaternion();
+        deltaRotation.make_rot_vec2vec(
+            currentTrackball,
+            previousTrackball
         );
     
-        lastMouseX = event.clientX;
-        lastMouseY = event.clientY;
+        cameraRotation = new Quaternion(deltaRotation)
+            .multiply(cameraRotation);
+    
+        cameraRotation.multiplyScalar(
+            1 / Math.sqrt(cameraRotation.sqr_norm())
+        );
+    
+        previousTrackball = currentTrackball;
     });
         
     // SPHERE
@@ -417,17 +441,21 @@ async function main()
 
     function render(timestamp)
     {
-        const eye = [
-            camera.radius * Math.sin(camera.phi) * Math.sin(camera.theta),
-            camera.radius * Math.cos(camera.phi),
-            camera.radius * Math.sin(camera.phi) * Math.cos(camera.theta)
-            ];
+        const eyeOffset = cameraRotation.apply([0, 0, camera.radius]);
 
+        const eye = [
+            camera.target[0] + eyeOffset[0],
+            camera.target[1] + eyeOffset[1],
+            camera.target[2] + eyeOffset[2]
+        ];
+        
+        const up = cameraRotation.apply([0, 1, 0]);
+        
         const view = lookAt(
-            eye, 
+            eye,
             camera.target,
-            [0,1,0]
-            );
+            up
+        );
 
         const commandEncoder =
             device.createCommandEncoder();
