@@ -16,12 +16,6 @@ async function main()
 
     const gpu = navigator.gpu;
     const adapter = await gpu.requestAdapter();
-
-    if (!adapter) {
-        console.error("No WebGPU adapter found.");
-        return;
-    }
-
     const device = await adapter.requestDevice();
 
     // Canvas
@@ -50,10 +44,10 @@ async function main()
             code: shaderCode
         });
 
-    console.log(
-    "Is cube texture:",
-    shaderCode.includes("texture_cube<f32>")
-);
+    // Buttons
+    const orbitButton = document.getElementById("orbiting");
+    const dollyButton = document.getElementById("dollying");
+    const panningButton = document.getElementById("panning");
 
     // Load Cube Map - Code from slides
     var cubemap = [
@@ -72,18 +66,35 @@ async function main()
         images.push(await createImageBitmap(blob, { colorSpaceConversion: 'none'}));
     }
 
-    // MOUSE EVENT LISTENERS
-    // Camera Variables
+    // Camera & Interaction Modes
     const camera = {
     radius: 3.0,
     target: [0, 0, 0]
     };
 
     let cameraRotation = new Quaternion();
+    let interactionMode = "orbit";
     let isDragging = false;
-    let previousTrackball = null;
 
+    let previousTrackball = null;
+    let previousMousePosition = null;
     canvas.style.touchAction = "none";
+
+    // More Button Code (Event Listeners)
+    orbitButton.addEventListener("click", () => {
+        interactionMode = "orbit";
+        console.log("Orbit mode");
+    });
+
+    dollyButton.addEventListener("click", () => {
+        interactionMode = "dolly";
+        console.log("Dolly mode");
+    });
+
+    panningButton.addEventListener("click", () => {
+        interactionMode = "pan";
+        console.log("Pan mode");
+    });
 
 function getTrackballVector(event) {
     const rect = canvas.getBoundingClientRect();
@@ -106,55 +117,91 @@ function getTrackballVector(event) {
 
     return normalise([x, y, z]);
 }
-    
+
+    // MOuse Pressed
     canvas.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) return;
     
         isDragging = true;
-        previousTrackball = getTrackballVector(event);
+        previousMousePosition = [event.clientX, event.clientY];
+    
+      if (interactionMode === "orbit") {
+          previousTrackball = getTrackballVector(event);}
         canvas.setPointerCapture(event.pointerId);
     });
-    
-    canvas.addEventListener("pointerup", () => {
-        isDragging = false;
-        previousTrackball = null;
-    });
-    
-    canvas.addEventListener("pointercancel", () => {
-        isDragging = false;
-        previousTrackball = null;
-    });
-    
-    canvas.addEventListener("lostpointercapture", () => {
-        isDragging = false;
-        previousTrackball = null;
-    });
-    
+
     canvas.addEventListener("pointermove", (event) => {
-        if (!isDragging || !previousTrackball) return;
-    
-        const currentTrackball = getTrackballVector(event);
-    
+
+    if (!isDragging || !previousMousePosition) return;
+
+    const dx = event.clientX - previousMousePosition[0];
+    const dy = event.clientY - previousMousePosition[1];
+
+   // ORBITING
+    if (interactionMode === "orbit") {
+
+        const currentTrackball =
+            getTrackballVector(event);
+
         const deltaRotation = new Quaternion();
+
         deltaRotation.make_rot_vec2vec(
             currentTrackball,
             previousTrackball
         );
-    
-        cameraRotation = new Quaternion(deltaRotation)
-            .multiply(cameraRotation);
-    
-        cameraRotation.multiplyScalar(
-            1 / Math.sqrt(cameraRotation.sqr_norm())
-        );
-    
+
+        cameraRotation =
+            new Quaternion(deltaRotation)
+                .multiply(cameraRotation);
+
+        // Normalise quaternion
+        const qLength =
+            Math.sqrt(cameraRotation.sqr_norm());
+
+        if (qLength > 0) {
+            cameraRotation.multiplyScalar(1 / qLength);
+        }
+
         previousTrackball = currentTrackball;
-    });
+    }
+
+    // DOLLYING
+    else if (interactionMode === "dolly") {
+        camera.radius += dy * 0.01;
+        camera.radius = Math.max(0.2, Math.min(50, camera.radius)
+        );
+    }
+
+    // PANNING
+    else if (interactionMode === "pan") {
+        const right = cameraRotation.apply([1, 0, 0]);
+        const up = cameraRotation.apply([0, 1, 0]);
+        const sensitivity = (2 * camera.radius * Math.tan(Math.PI / 8)) / canvas.height;
         
+        for (let i = 0; i < 3; i++) {
+            camera.target[i] += -dx * sensitivity * right[i] + dy * sensitivity * up[i];
+        }
+    }
+
+        // Store current mouse position
+        previousMousePosition = [event.clientX, event.clientY];
+    });
+
+    // MOUSE RELEASED
+    function stopDragging() {
+        isDragging = false;
+        previousTrackball = null;
+        previousMousePosition = null;
+    }
+
+    canvas.addEventListener("pointerup", stopDragging);
+    canvas.addEventListener("pointercancel", stopDragging);
+    canvas.addEventListener("lostpointercapture", stopDragging);
+    
     // SPHERE
     const M_SQRT2 = Math.sqrt(2.0);
     const M_SQRT6 = Math.sqrt(6.0);
-    let M = 5;
+    let M = 7;
     let positions;
     let indices;
     let positionBuffer;
@@ -232,9 +279,7 @@ function getTrackballVector(event) {
     // Create new vertex buffer
     positionBuffer = device.createBuffer({
         size: vertexData.byteLength,
-        usage:
-            GPUBufferUsage.VERTEX |
-            GPUBufferUsage.COPY_DST
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST
     });
 
     device.queue.writeBuffer(
@@ -247,8 +292,7 @@ function getTrackballVector(event) {
     indexBuffer = device.createBuffer({
         size: indices.byteLength,
         usage:
-            GPUBufferUsage.INDEX |
-            GPUBufferUsage.COPY_DST
+            GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST
     });
 
     device.queue.writeBuffer(
@@ -285,9 +329,7 @@ function getTrackballVector(event) {
             {
                 binding: 2,
                 visibility: GPUShaderStage.FRAGMENT,
-                sampler: {
-                    type: "filtering"
-                }
+                sampler: {type: "filtering"}
             }
         ]
     });
@@ -331,19 +373,14 @@ function getTrackballVector(event) {
         device.createRenderPipeline({
             layout:
                 device.createPipelineLayout({
-
-                    bindGroupLayouts: [
-                        bindGroupLayout
-                    ]
+                    bindGroupLayouts: [bindGroupLayout]
                 }),
 
             vertex: {
                 module:
                     shaderModule,
-                entryPoint:
-                    "vs_main",
+                entryPoint: "vs_main",
                 buffers: [{
-
                     arrayStride:
                         6 * 4,
 
@@ -438,11 +475,9 @@ function getTrackballVector(event) {
     }
 
     // RENDER FUNCTION
-
     function render(timestamp)
     {
         const eyeOffset = cameraRotation.apply([0, 0, camera.radius]);
-
         const eye = [
             camera.target[0] + eyeOffset[0],
             camera.target[1] + eyeOffset[1],
@@ -450,7 +485,6 @@ function getTrackballVector(event) {
         ];
         
         const up = cameraRotation.apply([0, 1, 0]);
-        
         const view = lookAt(
             eye,
             camera.target,
@@ -478,11 +512,8 @@ function getTrackballVector(event) {
                         a: 1
                     },
 
-                    loadOp:
-                        "clear",
-
-                    storeOp:
-                        "store"
+                    loadOp: "clear",
+                    storeOp: "store"
                 }],
 
                 depthStencilAttachment: {
@@ -494,9 +525,7 @@ function getTrackballVector(event) {
             });
 
         // SET PIPELINE
-        renderPass.setPipeline(
-            pipeline
-        );
+        renderPass.setPipeline(pipeline);
 
         // SET VERTEX BUFFER
         renderPass.setVertexBuffer(
@@ -511,7 +540,7 @@ function getTrackballVector(event) {
         );
 
         const model3 = translation(0, 0, 0);
-
+        
         drawSphere(
             renderPass,
             model3,
@@ -522,18 +551,16 @@ function getTrackballVector(event) {
 
         renderPass.end();
 
-        device.queue.submit([
-            commandEncoder.finish()
-        ]);
+        device.queue.submit([commandEncoder.finish()]);
         requestAnimationFrame(render);
     }
+    
     // Updating the sphere instead of rendering
     updateSphere();
     requestAnimationFrame(render);
 }
 
 // FUNCTIONS!!!
-
 function lookAt(eye, target, up)
 {
     const z = normalise([
@@ -562,13 +589,11 @@ function lookAt(eye, target, up)
     ]);
 }
 
-function dot(a, b)
-{
+function dot(a, b) {
     return a[0] * b[0] +
            a[1] * b[1] +
            a[2] * b[2];
 }
-
 
 // PINHOLE PROJECTION
 function pinhole(
