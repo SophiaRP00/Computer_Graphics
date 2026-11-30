@@ -507,7 +507,7 @@ function getTrackballVector(event) {
     {
       // SPINNING 
       if (interactionMode === "spin" && !isDragging) {
-          if (performance.now() - lastMouseMoveTime > 20) {
+          if (performance.now() - lastMouseMoveTime > 2000) {
               spinRotation = new Quaternion();
   
           } else {
