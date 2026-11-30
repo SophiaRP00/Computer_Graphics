@@ -89,21 +89,25 @@ async function main()
     orbitButton.addEventListener("click", () => {
         interactionMode = "orbit";
         spinRotation = new Quaternion();
+        lastMouseMoveTime = 0;
     });
 
     dollyButton.addEventListener("click", () => {
         interactionMode = "dolly";
         spinRotation = new Quaternion();
+        lastMouseMoveTime = 0;
     });
 
     panningButton.addEventListener("click", () => {
         interactionMode = "pan";
         spinRotation = new Quaternion();
+        lastMouseMoveTime = 0;
     });
 
   spinButton.addEventListener("click", () => {
     interactionMode = "spin";
     spinRotation = new Quaternion();
+    lastMouseMoveTime = 0;
   });
 
 function getTrackballVector(event) {
